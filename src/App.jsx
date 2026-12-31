@@ -512,7 +512,6 @@ export default function App() {
                 setPlayers(ack.state.players);
                 setActivePlayerId(ack.player.id);
                 setEntered(true);
-                triggerFirecrackers([0, 0.3, 12], true, false, 'pier');
                 if (audioRef.current) {
                   audioRef.current.play().catch(() => {});
                 }
@@ -604,9 +603,8 @@ export default function App() {
 
       // Welcome crackers + "LOVE YOU BACCHA" in the sky!
       setTimeout(() => {
-        triggerFirecrackers([0, 0.3, 12], true, false, 'pier');
-        flashBanner(`Welcome ${spawned.map((p) => p.name).join(' & ')} ✨`, 4000);
-      }, 400);
+        flashBanner(`Welcome ${spawned.map((p) => p.name).join(' & ')} ✨`, 3600);
+      }, 300);
 
       if (audioRef.current) {
         audioRef.current.play().catch(() => {});
@@ -693,7 +691,7 @@ export default function App() {
     });
   }, [muted]);
 
-  // Auto-burst firecrackers + "LOVE YOU BACCHA" when entering any zone!
+  // Firecrackers now ONLY auto-burst inside the dedicated Firecrackers Zone ('deck')!
   // Stepping near the Outdoor Cinema zone auto-plays the video WITH audio AND sits BOTH characters!
   const handleZoneChange = useCallback(
     (zone) => {
@@ -701,11 +699,13 @@ export default function App() {
       if (!zone) return;
 
       const now = Date.now();
-      const last = zoneCooldownRef.current[zone.id] || 0;
-      if (now - last > 8500) {
-        zoneCooldownRef.current[zone.id] = now;
-        triggerFirecrackers(zone.crackerOrigin, zone.showSkyText, false, zone.id);
-        flashBanner(`${zone.emoji} ${zone.label} — ${CONFIG.skyMessage} 🎆`, 3800);
+      if (zone.id === 'deck') {
+        const last = zoneCooldownRef.current[zone.id] || 0;
+        if (now - last > 7500) {
+          zoneCooldownRef.current[zone.id] = now;
+          triggerFirecrackers([0, 0.4, -18.5], true, false, 'deck');
+          flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4200);
+        }
       }
 
       if (zone.id === 'cinema' && !cinemaActiveRef.current && now > cinemaCooldownRef.current) {
@@ -762,11 +762,6 @@ export default function App() {
             ? `${me.name} 💋 ${other.name}`
             : `${me.name} 🤗 ${other.name}`
         );
-
-        // Little celebratory heart cracker burst on kiss!
-        if (type === 'kiss') {
-          triggerFirecrackers([midX, 0.3, midZ], true, false, 'kiss');
-        }
 
         setTimeout(() => {
           if (me.animation === type) me.animation = 'idle';
@@ -828,6 +823,7 @@ export default function App() {
         flashBanner('🖼️ Drag or press Q/E/R/F to look around at all 6 photos!', 3800);
       } else if (zoneId === 'dance') {
         setDanceActive(true);
+        setMusicPanelOpen(true); // Open Spotify/YouTube Music Player on the Dance Floor too!
         setSwingActive(false);
         setFerrisActive(false);
         setGalleryOpen(false);
@@ -837,8 +833,7 @@ export default function App() {
           p.rotation = idx === 0 ? Math.PI * 0.4 : -Math.PI * 0.4;
           p.animation = 'dance';
         });
-        triggerFirecrackers([-5.5, 0.3, -9.8], true, false, 'dance');
-        flashBanner('💃 Dance floor is all yours — drag anywhere for 360° view! 🎶', 3800);
+        flashBanner('💃 Dance Floor & Music — Pick any Spotify or YouTube song! 🎶', 3800);
       } else if (zoneId === 'ferris') {
         setFerrisActive(true);
         setMusicPanelOpen(true); // Open Spotify/YouTube Music Player on the Ferris Wheel too!
@@ -850,7 +845,6 @@ export default function App() {
           p.pitch = 0;
           p.animation = 'ferris';
         });
-        triggerFirecrackers([7.6, 0.3, -8.5], true, false, 'ferris');
         flashBanner('🎡 Ferris Wheel & Music — Enjoy the ride under the moon! 🎵', 3600);
       } else if (zoneId === 'arch2027') {
         setLetterOpen(true);
@@ -1103,9 +1097,8 @@ export default function App() {
           onSwitchPlayer={handleSwitchPlayer}
           onJumpToZone={handleJumpToZone}
           onFireCrackerNow={() => {
-            const me = playersRef.current.find((p) => p.id === activePlayerId);
-            const pos = me ? [me.position[0], 0.3, me.position[2] - 2] : [0, 0.3, -10];
-            triggerFirecrackers(pos, true, false, 'manual');
+            handleJumpToZone('deck');
+            triggerFirecrackers([0, 0.4, -18.5], true, false, 'deck');
             flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4000);
           }}
           lookingAtSky={lookingAtSky}

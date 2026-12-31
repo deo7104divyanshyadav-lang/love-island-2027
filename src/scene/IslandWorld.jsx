@@ -150,6 +150,19 @@ export default function IslandWorld({
     []
   );
 
+  const fireworksSignTex = useMemo(
+    () =>
+      createNeonSignTexture('FIREWORKS ZONE', 'Step here to light up the sky', {
+        width: 920,
+        height: 240,
+        color: '#ffe6a3',
+        glow: '#ff5fb2',
+        font: '800 68px "Plus Jakarta Sans", sans-serif',
+        subFont: '500 28px "Plus Jakarta Sans", sans-serif',
+      }),
+    []
+  );
+
   const yearTex = useMemo(
     () =>
       createNeonSignTexture('2027', '', {
@@ -791,7 +804,7 @@ export default function IslandWorld({
       </group>
 
       {/* =========================================
-          ZONE 9: ELEVATED FIREWORKS DECK
+          ZONE 9: DEDICATED FIRECRACKERS & FINALE DECK
          ========================================= */}
       <group position={[0, 0, -17.0]}>
         <mesh position={[0, 0.12, 0]}>
@@ -803,20 +816,22 @@ export default function IslandWorld({
           <boxGeometry args={[8.4, 0.85, 0.08]} />
           <meshStandardMaterial color="#ff99cc" transparent opacity={0.28} />
         </mesh>
+        {/* Dedicated glowing neon sign for the Firecrackers Zone */}
+        <mesh position={[0, 2.55, -2.18]}>
+          <planeGeometry args={[5.2, 1.35]} />
+          <meshBasicMaterial map={fireworksSignTex} transparent side={THREE.DoubleSide} />
+        </mesh>
+        {/* Cluster of red & gold firecracker launcher pots ONLY here! */}
+        <FirecrackerPot position={[-2.6, 0.25, -1.65]} active={activeZone === 'deck'} />
+        <FirecrackerPot position={[-1.3, 0.25, -1.85]} active={activeZone === 'deck'} />
+        <FirecrackerPot position={[0, 0.25, -1.9]} active={activeZone === 'deck'} />
+        <FirecrackerPot position={[1.3, 0.25, -1.85]} active={activeZone === 'deck'} />
+        <FirecrackerPot position={[2.6, 0.25, -1.65]} active={activeZone === 'deck'} />
         <Lantern position={[-3.8, 0.24, -1.8]} />
         <Lantern position={[3.8, 0.24, -1.8]} />
         <Lantern position={[-3.8, 0.24, 1.8]} />
         <Lantern position={[3.8, 0.24, 1.8]} />
       </group>
-
-      {/* Firecracker launcher pots placed at EVERY zone! */}
-      {CONFIG.zones.map((z) => (
-        <FirecrackerPot
-          key={z.id}
-          position={z.crackerOrigin}
-          active={activeZone === z.id}
-        />
-      ))}
     </group>
   );
 }
