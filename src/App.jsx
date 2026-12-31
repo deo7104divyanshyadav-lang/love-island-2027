@@ -154,8 +154,22 @@ function SceneRig({
 
     if (me) {
       if (cameraMode === 'gallery') {
-        targetPos.set(0, 2.25, 1.5);
-        lookAtVec.set(0, 1.8, -2.4);
+        // Free head-look inside The Love Gallery so you can view ALL 6 photos (left, back, right walls)!
+        const gKeys = keysRef.current;
+        if (gKeys.has('KeyQ')) headYawRef.current += dt * 1.8;
+        if (gKeys.has('KeyE')) headYawRef.current -= dt * 1.8;
+        if (gKeys.has('KeyR')) headPitchRef.current = Math.min(0.6, headPitchRef.current + dt * 1.2);
+        if (gKeys.has('KeyF')) headPitchRef.current = Math.max(-0.35, headPitchRef.current - dt * 1.2);
+
+        const gYaw = Math.max(-1.45, Math.min(1.45, headYawRef.current));
+        const gPitch = Math.max(-0.3, Math.min(0.55, headPitchRef.current));
+        targetPos.set(0, 2.05, 1.35);
+        const dist = 4.2;
+        lookAtVec.set(
+          -Math.sin(gYaw) * dist,
+          1.75 + Math.sin(gPitch) * dist * 0.75,
+          1.35 - Math.cos(gYaw) * dist
+        );
       } else if (cameraMode === 'cinema') {
         targetPos.set(CINEMA_CAM_POS[0], CINEMA_CAM_POS[1], CINEMA_CAM_POS[2]);
         lookAtVec.set(CINEMA_CAM_LOOK[0], CINEMA_CAM_LOOK[1], CINEMA_CAM_LOOK[2]);
@@ -278,8 +292,7 @@ function SceneRig({
           headPitchRef.current = Math.max(-0.25, headPitchRef.current - dt * 1.4);
         }
 
-        const autoSkyPeek = Date.now() < (skyPeekUntilRef?.current || 0);
-        const effPitch = lookingAtSky ? 0.56 : autoSkyPeek ? Math.max(headPitchRef.current, 0.42) : headPitchRef.current;
+        const effPitch = lookingAtSky ? 0.56 : headPitchRef.current;
         const effYaw = headYawRef.current;
 
         // Full 360° third-person orbit camera around the player!
@@ -692,9 +705,6 @@ export default function App() {
       if (now - last > 8500) {
         zoneCooldownRef.current[zone.id] = now;
         triggerFirecrackers(zone.crackerOrigin, zone.showSkyText, false, zone.id);
-        if (zone.id !== 'cinema' && !cinemaActiveRef.current) {
-          skyPeekUntilRef.current = now + 3800;
-        }
         flashBanner(`${zone.emoji} ${zone.label} — ${CONFIG.skyMessage} 🎆`, 3800);
       }
 
@@ -802,6 +812,8 @@ export default function App() {
         });
         flashBanner('🪑 Swing & Music — Paste any Spotify or YouTube song! 🎵', 3600);
       } else if (zoneId === 'gallery') {
+        headYawRef.current = 0;
+        headPitchRef.current = 0;
         setGalleryOpen(true);
         if (me) {
           me.position = [-0.6, 0.12, -1.5];
@@ -813,6 +825,7 @@ export default function App() {
           other.rotation = Math.PI;
           other.animation = 'idle';
         }
+        flashBanner('🖼️ Drag or press Q/E/R/F to look around at all 6 photos!', 3800);
       } else if (zoneId === 'dance') {
         setDanceActive(true);
         setSwingActive(false);
@@ -828,6 +841,7 @@ export default function App() {
         flashBanner('💃 Dance floor is all yours — drag anywhere for 360° view! 🎶', 3800);
       } else if (zoneId === 'ferris') {
         setFerrisActive(true);
+        setMusicPanelOpen(true); // Open Spotify/YouTube Music Player on the Ferris Wheel too!
         const offsets = [-0.3, 0.3, 0];
         list.forEach((p, idx) => {
           const wp = getFerrisCabinWorld(ferrisAngleRef.current || 0, offsets[idx % offsets.length]);
@@ -837,7 +851,7 @@ export default function App() {
           p.animation = 'ferris';
         });
         triggerFirecrackers([7.6, 0.3, -8.5], true, false, 'ferris');
-        flashBanner('🎡 Enjoy the ride under the moon & fireworks! ✨', 3600);
+        flashBanner('🎡 Ferris Wheel & Music — Enjoy the ride under the moon! 🎵', 3600);
       } else if (zoneId === 'arch2027') {
         setLetterOpen(true);
       } else if (zoneId === 'deck') {
@@ -1092,9 +1106,7 @@ export default function App() {
             const me = playersRef.current.find((p) => p.id === activePlayerId);
             const pos = me ? [me.position[0], 0.3, me.position[2] - 2] : [0, 0.3, -10];
             triggerFirecrackers(pos, true, false, 'manual');
-            // Gently tilt camera UP for 4.5s so you watch the crackers burst & spell LOVE YOU BACCHA!
-            skyPeekUntilRef.current = Date.now() + 4500;
-            flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4500);
+            flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4000);
           }}
           lookingAtSky={lookingAtSky}
           onToggleSkyLook={() => {

@@ -77,7 +77,7 @@ export const CONFIG = {
       radius: 3.2,
       crackerOrigin: [7.5, 0.3, 0.5],
       showSkyText: true,
-      buttonLabel: 'Sit on Swing',
+      buttonLabel: 'Sit on Swing & Music',
       emoji: '🪑',
     },
     {
@@ -110,7 +110,7 @@ export const CONFIG = {
       radius: 3.8,
       crackerOrigin: [8.0, 0.3, -8.5],
       showSkyText: true,
-      buttonLabel: 'Ride Ferris Wheel',
+      buttonLabel: 'Ride Ferris & Music',
       emoji: '🎡',
     },
     {
