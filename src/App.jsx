@@ -260,12 +260,20 @@ function SceneRig({
         if (len > 0.08) {
           mx /= Math.max(1, len);
           mz /= Math.max(1, len);
-          const nextX = me.position[0] + mx * speed * dt;
-          const nextZ = me.position[2] + mz * speed * dt;
+
+          // Rotate movement input by current camera yaw so W/Joystick-Up ALWAYS moves where you are looking!
+          const camYaw = headYawRef.current;
+          const cosY = Math.cos(camYaw);
+          const sinY = Math.sin(camYaw);
+          const worldDX = mx * cosY + mz * sinY;
+          const worldDZ = -mx * sinY + mz * cosY;
+
+          const nextX = me.position[0] + worldDX * speed * dt;
+          const nextZ = me.position[2] + worldDZ * speed * dt;
           const [cx, cz] = clampIslandPosition(nextX, nextZ);
           me.position[0] = cx;
           me.position[2] = cz;
-          me.rotation = Math.atan2(mx, mz);
+          me.rotation = Math.atan2(worldDX, worldDZ);
           if (coupleState.active !== 'holdHands') {
             me.animation = 'walk';
           }
