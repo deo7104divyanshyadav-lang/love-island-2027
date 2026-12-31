@@ -159,9 +159,10 @@ export default function ChibiAvatar({
       if (typeof headTarget.pitch === 'number') targetHeadPitch = headTarget.pitch;
     }
 
-    // Add live 60fps manual head-look yaw/pitch (Q/E, R/F, drag, Look Sky)
+    // Add live 60fps manual head-look yaw/pitch (clamped neck turn so head stays natural during 360° camera orbit!)
     if (headYawRef && Math.abs(headYawRef.current) > 0.01) {
-      targetHeadYaw = headYawRef.current;
+      const wrapped = Math.atan2(Math.sin(headYawRef.current), Math.cos(headYawRef.current));
+      targetHeadYaw = Math.max(-0.82, Math.min(0.82, wrapped));
     }
     if (headPitchRef && Math.abs(headPitchRef.current) > 0.01) {
       targetHeadPitch = -headPitchRef.current;

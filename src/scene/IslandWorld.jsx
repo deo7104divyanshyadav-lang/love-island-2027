@@ -642,9 +642,9 @@ export default function IslandWorld({
             );
           })
         )}
-        {/* Back neon arch */}
-        <mesh position={[0, 0.4, -2.5]}>
-          <torusGeometry args={[2.5, 0.1, 10, 32, Math.PI]} />
+        {/* Back neon arch (pushed cleanly behind dance area for unobstructed 360° view) */}
+        <mesh position={[0, 0.35, -3.1]}>
+          <torusGeometry args={[2.75, 0.1, 10, 36, Math.PI]} />
           <meshStandardMaterial
             color="#c084fc"
             emissive="#a855f7"
@@ -654,7 +654,7 @@ export default function IslandWorld({
         </mesh>
         {/* Vertical LED light sticks */}
         {[-1.8, -0.9, 0, 0.9, 1.8].map((lx, i) => (
-          <mesh key={i} position={[lx, 1.1, -2.55]}>
+          <mesh key={i} position={[lx, 1.05, -3.15]}>
             <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
             <meshStandardMaterial
               color={danceColors[i % danceColors.length]}
@@ -665,7 +665,7 @@ export default function IslandWorld({
           </mesh>
         ))}
         {/* Sign */}
-        <mesh position={[0, 3.25, -2.35]}>
+        <mesh position={[0, 3.65, -2.95]}>
           <planeGeometry args={[4.4, 1.2]} />
           <meshBasicMaterial map={danceSignTex} transparent side={THREE.DoubleSide} />
         </mesh>

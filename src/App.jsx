@@ -192,6 +192,31 @@ function SceneRig({
         const camWorld = getFerrisCabinWorld(wAng, -1.2, 1.0, 5.8);
         targetPos.set(camWorld[0], Math.max(2.2, camWorld[1]), camWorld[2]);
         lookAtVec.set(cabCenter[0], cabCenter[1], cabCenter[2]);
+      } else if (cameraMode === 'dance') {
+        // Smooth full 360° cinematic dance orbit + user drag with ZERO barriers!
+        const danceCenterX = -5.5;
+        const danceCenterZ = -7.2;
+        const orbitKeys = keysRef.current;
+        if (orbitKeys.has('KeyQ')) headYawRef.current += dt * 1.8;
+        if (orbitKeys.has('KeyE')) headYawRef.current -= dt * 1.8;
+        if (orbitKeys.has('KeyR')) headPitchRef.current = Math.min(0.75, headPitchRef.current + dt * 1.2);
+        if (orbitKeys.has('KeyF')) headPitchRef.current = Math.max(-0.2, headPitchRef.current - dt * 1.2);
+
+        const orbitAngle = t * 0.35 + headYawRef.current;
+        const radius = 5.4;
+        const pitchLift = lookingAtSky ? 0.55 : headPitchRef.current;
+        const camY = Math.max(1.8, 2.85 - pitchLift * 2.1);
+
+        targetPos.set(
+          danceCenterX + Math.sin(orbitAngle) * radius,
+          camY,
+          danceCenterZ + Math.cos(orbitAngle) * radius
+        );
+        lookAtVec.set(
+          danceCenterX,
+          1.35 + Math.max(0, pitchLift) * 7.5,
+          danceCenterZ
+        );
       } else if (cameraMode === 'outro') {
         targetPos.set(0, 12.5, -26.5);
         lookAtVec.set(0, 3.0, -2.0);
@@ -240,12 +265,12 @@ function SceneRig({
           me.animation = 'idle';
         }
 
-        // Smooth Q/E yaw + R/F pitch camera & head look (see sky, moon & fireworks!)
+        // Smooth UNLIMITED 360° Q/E yaw + R/F pitch camera & head look (ZERO barrier!)
         const lookKeys = keysRef.current;
         if (lookKeys.has('KeyQ')) {
-          headYawRef.current = Math.min(0.95, headYawRef.current + dt * 1.9);
+          headYawRef.current += dt * 1.9;
         } else if (lookKeys.has('KeyE')) {
-          headYawRef.current = Math.max(-0.95, headYawRef.current - dt * 1.9);
+          headYawRef.current -= dt * 1.9;
         }
         if (lookKeys.has('KeyR')) {
           headPitchRef.current = Math.min(0.75, headPitchRef.current + dt * 1.4);
@@ -257,20 +282,20 @@ function SceneRig({
         const effPitch = lookingAtSky ? 0.56 : autoSkyPeek ? Math.max(headPitchRef.current, 0.42) : headPitchRef.current;
         const effYaw = headYawRef.current;
 
-        // Third-person camera that actually TILTS UP into the starry sky, Photo Moon & Fireworks!
-        const camBack = 7.4;
+        // Full 360° third-person orbit camera around the player!
+        const camDist = 7.4;
         const camHeight = effPitch > 0.25 ? 2.4 : 4.5 - effPitch * 2.2;
         targetPos.set(
-          me.position[0] + Math.sin(effYaw) * camBack * 0.45,
+          me.position[0] + Math.sin(effYaw) * camDist,
           me.position[1] + Math.max(1.8, camHeight),
-          me.position[2] + Math.cos(effYaw) * camBack
+          me.position[2] + Math.cos(effYaw) * camDist
         );
-        const lookDist = 14;
+        const lookDist = 12;
         const lookHeight = 1.6 + Math.tan(effPitch) * lookDist;
         lookAtVec.set(
-          me.position[0] - Math.sin(effYaw) * lookDist,
+          me.position[0] - Math.sin(effYaw) * lookDist * 0.45,
           me.position[1] + lookHeight,
-          me.position[2] - Math.cos(effYaw) * lookDist
+          me.position[2] - Math.cos(effYaw) * lookDist * 0.45
         );
       }
 
@@ -789,13 +814,18 @@ export default function App() {
           other.animation = 'idle';
         }
       } else if (zoneId === 'dance') {
-        setDanceActive((v) => !v);
+        setDanceActive(true);
+        setSwingActive(false);
+        setFerrisActive(false);
+        setGalleryOpen(false);
+        setOutroStage(null);
         list.forEach((p, idx) => {
-          p.position = [-5.5 + (idx - 0.5) * 1.1, 0.1, -7.2];
+          p.position = [-5.5 + (idx - 0.5) * 1.15, 0.1, -7.2];
+          p.rotation = idx === 0 ? Math.PI * 0.4 : -Math.PI * 0.4;
           p.animation = 'dance';
         });
-        triggerFirecrackers([-5.5, 0.3, -9.2], true, false, 'dance');
-        flashBanner('💃 Dance floor is all yours tonight! 🎶');
+        triggerFirecrackers([-5.5, 0.3, -9.8], true, false, 'dance');
+        flashBanner('💃 Dance floor is all yours — drag anywhere for 360° view! 🎶', 3800);
       } else if (zoneId === 'ferris') {
         setFerrisActive(true);
         const offsets = [-0.3, 0.3, 0];
@@ -849,6 +879,7 @@ export default function App() {
       setSwingActive(false);
       setFerrisActive(false);
       setGalleryOpen(false);
+      setDanceActive(false);
       setOutroStage(null);
       handleZoneChange(zone);
     },
@@ -886,16 +917,20 @@ export default function App() {
     ? 'swing'
     : ferrisActive
     ? 'ferris'
+    : danceActive
+    ? 'dance'
     : 'follow';
 
-  const showSpecialButton = galleryOpen || swingActive || ferrisActive || cinemaActive;
+  const showSpecialButton = galleryOpen || swingActive || ferrisActive || cinemaActive || danceActive;
   const specialButtonLabel = cinemaActive
     ? 'Stand Up & Leave Cinema'
     : galleryOpen
     ? 'Exit Gallery'
     : swingActive
     ? 'Exit Swing'
-    : 'Exit Ferris Wheel';
+    : ferrisActive
+    ? 'Exit Ferris Wheel'
+    : 'Stop Dancing';
 
   function handleSpecialExit() {
     if (cinemaActive) {
@@ -904,19 +939,23 @@ export default function App() {
     }
     const wasSwing = swingActive;
     const wasFerris = ferrisActive;
+    const wasDance = danceActive;
     setGalleryOpen(false);
     setSwingActive(false);
     setFerrisActive(false);
+    setDanceActive(false);
     playersRef.current.forEach((p, idx) => {
       p.pitch = 0;
       if (wasSwing) {
         p.position = [SWING_ORIGIN[0] + (idx - 0.5) * 1.0, 0, SWING_ORIGIN[2] + 2.4];
       } else if (wasFerris) {
         p.position = [FERRIS_ORIGIN[0] - 2.5 + (idx - 0.5) * 1.0, 0, FERRIS_ORIGIN[2] + 3.2];
+      } else if (wasDance) {
+        p.position = [-5.5 + (idx - 0.5) * 1.1, 0, -4.6];
       } else {
         p.position[1] = 0;
       }
-      if (p.animation === 'sit' || p.animation === 'ferris') p.animation = 'idle';
+      if (p.animation === 'sit' || p.animation === 'ferris' || p.animation === 'dance') p.animation = 'idle';
     });
   }
 
@@ -934,7 +973,7 @@ export default function App() {
         const dy = e.clientY - dragLookRef.current.y;
         dragLookRef.current.x = e.clientX;
         dragLookRef.current.y = e.clientY;
-        headYawRef.current = Math.max(-1.1, Math.min(1.1, headYawRef.current - dx * 0.006));
+        headYawRef.current = headYawRef.current - dx * 0.007;
         headPitchRef.current = Math.max(-0.25, Math.min(0.82, headPitchRef.current - dy * 0.005));
       }}
       onPointerUp={() => {
@@ -993,8 +1032,8 @@ export default function App() {
               accentColor={p.color}
               isSelf={p.id === activePlayerId}
               headTarget={headTarget}
-              headYawRef={p.id === activePlayerId && !riding && !cinemaActive ? headYawRef : null}
-              headPitchRef={p.id === activePlayerId && !riding && !cinemaActive ? headPitchRef : null}
+              headYawRef={p.id === activePlayerId && !riding && !cinemaActive && !danceActive ? headYawRef : null}
+              headPitchRef={p.id === activePlayerId && !riding && !cinemaActive && !danceActive ? headPitchRef : null}
               snapImmediate={riding}
             />
           );
