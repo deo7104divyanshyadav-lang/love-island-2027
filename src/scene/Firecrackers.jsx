@@ -24,8 +24,8 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
 
   const positions = useMemo(() => new Float32Array(MAX_PARTICLES * 3), []);
   const colors = useMemo(() => new Float32Array(MAX_PARTICLES * 3), []);
-  // Sample crisp dense points for "LOVE YOU BACCHA"
-  const baseTextPoints = useMemo(() => createSkyTextPoints(skyMessage, 1150), [skyMessage]);
+  // Sample crisp distinct sparks for "LOVE YOU BACCHA"
+  const baseTextPoints = useMemo(() => createSkyTextPoints(skyMessage, 900), [skyMessage]);
   const colorObj = useMemo(() => new THREE.Color(), []);
 
   function spawnBurst(x, y, z, primaryColor, count = 95) {
@@ -81,7 +81,7 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
         centerX: Math.max(-3.5, Math.min(3.5, origin[0] * 0.25)),
         centerY: 9.2,
         centerZ: Math.max(-22, Math.min(-10, origin[2] - 8.5)),
-        scale: 0.72, // ~19.8 units wide — fits nicely in viewport!
+        scale: 0.86, // nicely spaced so every letter reads crystal clear!
         jitter: baseTextPoints.map(() => ({
           ox: (Math.random() - 0.5) * 0.22,
           oy: (Math.random() - 0.5) * 0.22,
@@ -183,9 +183,9 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
         positions[ptr * 3] = p.x;
         positions[ptr * 3 + 1] = p.y;
         positions[ptr * 3 + 2] = p.z;
-        colors[ptr * 3] = p.r * fade * 2.4;
-        colors[ptr * 3 + 1] = p.g * fade * 2.4;
-        colors[ptr * 3 + 2] = p.b * fade * 2.4;
+        colors[ptr * 3] = p.r * fade * 1.45;
+        colors[ptr * 3 + 1] = p.g * fade * 1.45;
+        colors[ptr * 3 + 2] = p.b * fade * 1.45;
         ptr++;
       }
     }
@@ -212,7 +212,7 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
         for (let i = 0; i < baseTextPoints.length && ptr < MAX_PARTICLES; i++) {
           const [tx, ty] = baseTextPoints[i];
           const j = st.jitter[i];
-          const twinkle = 0.8 + 0.5 * Math.sin(t * 9 + j.phase);
+          const twinkle = 0.75 + 0.25 * Math.sin(t * 7 + j.phase);
           const x = st.centerX + tx * st.scale * eased + j.ox * (1 - eased) * 5;
           const y = st.centerY + ty * st.scale * eased + driftY + Math.sin(t * 2.6 + j.phase) * 0.04;
           const z = st.centerZ + Math.cos(j.phase) * 0.14;
@@ -221,12 +221,12 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
           positions[ptr * 3 + 1] = y;
           positions[ptr * 3 + 2] = z;
 
+          // Soft dreamy pink & warm gold shimmer (legible, never blinding!)
           const isGold = j.colIdx > 0.58;
-          const isWhite = j.colIdx > 0.85;
-          const br = fade * twinkle * 2.9;
+          const br = fade * twinkle * 0.92;
           colors[ptr * 3] = br * 1.0;
-          colors[ptr * 3 + 1] = br * (isWhite ? 0.96 : isGold ? 0.82 : 0.34);
-          colors[ptr * 3 + 2] = br * (isWhite ? 0.98 : isGold ? 0.32 : 0.72);
+          colors[ptr * 3 + 1] = br * (isGold ? 0.76 : 0.36);
+          colors[ptr * 3 + 2] = br * (isGold ? 0.38 : 0.68);
           ptr++;
         }
       }
@@ -262,13 +262,12 @@ export default function Firecrackers({ events = [], skyMessage = 'LOVE YOU BACCH
         />
       </bufferGeometry>
       <pointsMaterial
-        size={0.58}
+        size={0.24}
         vertexColors
         transparent
-        opacity={0.98}
+        opacity={0.86}
         depthWrite={false}
         blending={THREE.AdditiveBlending}
-        toneMapped={false}
       />
     </points>
   );
