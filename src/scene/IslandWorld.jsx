@@ -498,7 +498,7 @@ export default function IslandWorld({
           <meshBasicMaterial map={gallerySignTex} transparent side={THREE.DoubleSide} />
         </mesh>
         {/* Interior Neon "Our Gallery" */}
-        <mesh position={[0, 2.95, -2.33]}>
+        <mesh position={[0, 3.16, -2.33]}>
           <planeGeometry args={[3.2, 0.95]} />
           <meshBasicMaterial map={ourGalleryTex} transparent />
         </mesh>
@@ -508,22 +508,22 @@ export default function IslandWorld({
           <meshStandardMaterial color="#f9a8d4" roughness={0.9} />
         </mesh>
 
-        {/* 6 Gold-Framed Couple Photos inside the hut */}
+        {/* 6 Gold-Framed Portrait Couple Photos (9:16) inside the hut */}
         {[
-          { pos: [-2.1, 1.75, -2.34], rot: [0, 0, 0], idx: 0 },
-          { pos: [0, 1.75, -2.34], rot: [0, 0, 0], idx: 1 },
-          { pos: [2.1, 1.75, -2.34], rot: [0, 0, 0], idx: 2 },
-          { pos: [-3.44, 1.75, -0.7], rot: [0, Math.PI / 2, 0], idx: 3 },
-          { pos: [-3.44, 1.75, 1.2], rot: [0, Math.PI / 2, 0], idx: 4 },
-          { pos: [3.44, 1.75, -0.7], rot: [0, -Math.PI / 2, 0], idx: 5 },
+          { pos: [-2.05, 1.58, -2.34], rot: [0, 0, 0], idx: 0 },
+          { pos: [0, 1.58, -2.34], rot: [0, 0, 0], idx: 1 },
+          { pos: [2.05, 1.58, -2.34], rot: [0, 0, 0], idx: 2 },
+          { pos: [-3.44, 1.58, -0.8], rot: [0, Math.PI / 2, 0], idx: 3 },
+          { pos: [-3.44, 1.58, 1.0], rot: [0, Math.PI / 2, 0], idx: 4 },
+          { pos: [3.44, 1.58, -0.1], rot: [0, -Math.PI / 2, 0], idx: 5 },
         ].map((frame) => (
           <group key={frame.idx} position={frame.pos} rotation={frame.rot}>
             <mesh position={[0, 0, -0.04]}>
-              <boxGeometry args={[1.65, 1.28, 0.08]} />
+              <boxGeometry args={[1.18, 1.92, 0.08]} />
               <meshStandardMaterial color="#e6b85c" metalness={0.75} roughness={0.25} />
             </mesh>
             <mesh position={[0, 0, 0.01]}>
-              <planeGeometry args={[1.45, 1.08]} />
+              <planeGeometry args={[0.99, 1.76]} />
               <meshBasicMaterial map={activePhotos[frame.idx % activePhotos.length]} />
             </mesh>
           </group>
