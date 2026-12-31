@@ -250,6 +250,28 @@ export default function IslandWorld({
 
   const activePhotos = photoTextures && photoTextures.length > 0 ? photoTextures : fallbackPhotos;
 
+  // Center-crop portrait 9:16 photo into a clean unstretched circle for the Photo Moon!
+  const moonPhotoTex = useMemo(() => {
+    const src = activePhotos[0];
+    if (!src) return null;
+    const cloned = src.clone();
+    cloned.needsUpdate = true;
+    cloned.colorSpace = THREE.SRGBColorSpace;
+    const img = src.image;
+    if (img && img.width && img.height) {
+      const aspect = img.width / img.height;
+      if (aspect < 1) {
+        // Portrait image -> crop top/bottom slightly, keeping upper-center face framed nicely
+        cloned.repeat.set(1, aspect);
+        cloned.offset.set(0, (1 - aspect) * 0.62);
+      } else if (aspect > 1) {
+        cloned.repeat.set(1 / aspect, 1);
+        cloned.offset.set((1 - 1 / aspect) * 0.5, 0);
+      }
+    }
+    return cloned;
+  }, [activePhotos]);
+
   return (
     <group>
       {/* Sky dome gradient + stars + moon */}
@@ -258,15 +280,28 @@ export default function IslandWorld({
       <Stars radius={68} depth={40} count={2400} factor={3.2} saturation={0.4} fade speed={0.8} />
       <Sparkles count={70} scale={[26, 8, 28]} position={[0, 4, -2]} size={2.2} speed={0.35} color="#ffd6f0" opacity={0.6} />
 
-      {/* Full Moon */}
-      <mesh position={[12, 19, -46]}>
-        <sphereGeometry args={[3.8, 32, 32]} />
-        <meshBasicMaterial color="#fff8e7" toneMapped={false} />
-      </mesh>
-      <mesh position={[12, 19, -47]}>
-        <sphereGeometry args={[5.4, 32, 32]} />
-        <meshBasicMaterial color="#b4c8ff" transparent opacity={0.14} />
-      </mesh>
+      {/* Gorgeous Circular Photo Moon featuring her real photo! */}
+      <group position={[5.5, 13.8, -36]}>
+        {/* Outer soft moonlit glow halo */}
+        <mesh position={[0, 0, -0.35]}>
+          <circleGeometry args={[6.4, 48]} />
+          <meshBasicMaterial color="#ff99cc" transparent opacity={0.14} />
+        </mesh>
+        <mesh position={[0, 0, -0.22]}>
+          <circleGeometry args={[5.35, 48]} />
+          <meshBasicMaterial color="#ffe5f4" transparent opacity={0.25} />
+        </mesh>
+        {/* Glowing rim ring */}
+        <mesh position={[0, 0, -0.08]}>
+          <ringGeometry args={[4.68, 4.96, 64]} />
+          <meshBasicMaterial color="#fff3cf" toneMapped={false} />
+        </mesh>
+        {/* Her real photo glowing as the Moon! */}
+        <mesh position={[0, 0, 0]}>
+          <circleGeometry args={[4.7, 64]} />
+          <meshBasicMaterial map={moonPhotoTex || activePhotos[0]} toneMapped={false} />
+        </mesh>
+      </group>
 
       {/* Ambient & mood lights */}
       <hemisphereLight args={['#a99cff', '#2d143d', 0.95]} />

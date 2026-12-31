@@ -9,6 +9,8 @@ import {
   Users,
   MapPin,
   X,
+  Moon,
+  Music,
 } from 'lucide-react';
 import { CONFIG } from '../config';
 
@@ -93,6 +95,9 @@ export default function HUD({
   onSwitchPlayer,
   onJumpToZone,
   onFireCrackerNow,
+  lookingAtSky,
+  onToggleSkyLook,
+  onToggleMusic,
   showSpecialButton,
   specialButtonLabel,
   onSpecialAction,
@@ -145,7 +150,31 @@ export default function HUD({
         </div>
 
         {/* Right Quick Controls */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+          <button
+            type="button"
+            onClick={onToggleSkyLook}
+            className={`glass-panel rounded-full px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 transition ${
+              lookingAtSky
+                ? 'bg-pink-500/45 border-pink-300 text-white shadow-[0_0_14px_rgba(255,95,178,0.5)]'
+                : 'text-indigo-100 hover:bg-indigo-400/20'
+            }`}
+            title="Look up at Her Photo Moon & Sky Fireworks (R/F or drag screen)"
+          >
+            <Moon className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{lookingAtSky ? 'Look Ground' : 'Look Sky'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMusic}
+            className="glass-panel rounded-full px-3 py-1.5 text-xs font-semibold text-pink-200 flex items-center gap-1.5 hover:bg-pink-400/20 transition"
+            title="Play any song via Spotify or YouTube link"
+          >
+            <Music className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Music</span>
+          </button>
+
           <button
             type="button"
             onClick={onFireCrackerNow}

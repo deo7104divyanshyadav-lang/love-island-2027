@@ -12,6 +12,7 @@ import HUD from './components/HUD';
 import LoveLetterModal from './components/LoveLetterModal';
 import CinemaModal from './components/CinemaModal';
 import OutroOverlay from './components/OutroOverlay';
+import SwingMusicPanel from './components/SwingMusicPanel';
 import { playLoveChime, setSfxMuted } from './audio/sfx';
 
 const PLAYER_COLORS = ['#ff6fb5', '#7c9cff', '#ffd166'];
@@ -120,6 +121,9 @@ function SceneRig({
   swingAngleRef,
   ferrisAngleRef,
   headYawRef,
+  headPitchRef,
+  lookingAtSky,
+  skyPeekUntilRef,
   onPositionTick,
   onActiveZoneChange,
   onNearbyPlayerChange,
@@ -236,19 +240,38 @@ function SceneRig({
           me.animation = 'idle';
         }
 
-        // Smooth Q/E manual head look left/right
+        // Smooth Q/E yaw + R/F pitch camera & head look (see sky, moon & fireworks!)
         const lookKeys = keysRef.current;
         if (lookKeys.has('KeyQ')) {
-          headYawRef.current = Math.min(0.85, headYawRef.current + dt * 2.2);
+          headYawRef.current = Math.min(0.95, headYawRef.current + dt * 1.9);
         } else if (lookKeys.has('KeyE')) {
-          headYawRef.current = Math.max(-0.85, headYawRef.current - dt * 2.2);
-        } else {
-          headYawRef.current *= Math.pow(0.15, dt);
+          headYawRef.current = Math.max(-0.95, headYawRef.current - dt * 1.9);
+        }
+        if (lookKeys.has('KeyR')) {
+          headPitchRef.current = Math.min(0.75, headPitchRef.current + dt * 1.4);
+        } else if (lookKeys.has('KeyF')) {
+          headPitchRef.current = Math.max(-0.25, headPitchRef.current - dt * 1.4);
         }
 
-        // Third-person follow camera behind/above player
-        targetPos.set(me.position[0], me.position[1] + 4.8, me.position[2] + 7.6);
-        lookAtVec.set(me.position[0], me.position[1] + 1.2, me.position[2] - 1.5);
+        const autoSkyPeek = Date.now() < (skyPeekUntilRef?.current || 0);
+        const effPitch = lookingAtSky ? 0.56 : autoSkyPeek ? Math.max(headPitchRef.current, 0.42) : headPitchRef.current;
+        const effYaw = headYawRef.current;
+
+        // Third-person camera that actually TILTS UP into the starry sky, Photo Moon & Fireworks!
+        const camBack = 7.4;
+        const camHeight = effPitch > 0.25 ? 2.4 : 4.5 - effPitch * 2.2;
+        targetPos.set(
+          me.position[0] + Math.sin(effYaw) * camBack * 0.45,
+          me.position[1] + Math.max(1.8, camHeight),
+          me.position[2] + Math.cos(effYaw) * camBack
+        );
+        const lookDist = 14;
+        const lookHeight = 1.6 + Math.tan(effPitch) * lookDist;
+        lookAtVec.set(
+          me.position[0] - Math.sin(effYaw) * lookDist,
+          me.position[1] + lookHeight,
+          me.position[2] - Math.cos(effYaw) * lookDist
+        );
       }
 
       // Reset pitch when not on swing
@@ -316,6 +339,10 @@ export default function App() {
   const [danceActive, setDanceActive] = useState(false);
   const [ferrisActive, setFerrisActive] = useState(false);
   const [outroStage, setOutroStage] = useState(null); // null | 'prompt' | 'finale'
+  const [lookingAtSky, setLookingAtSky] = useState(false);
+  const [musicPanelOpen, setMusicPanelOpen] = useState(false);
+  const [sharedMusicUrl, setSharedMusicUrl] = useState('');
+  const [sharedMusicBy, setSharedMusicBy] = useState('');
 
   // Firecracker events queue
   const [fireEvents, setFireEvents] = useState([]);
@@ -330,6 +357,9 @@ export default function App() {
   const swingAngleRef = useRef(0);
   const ferrisAngleRef = useRef(0);
   const headYawRef = useRef(0);
+  const headPitchRef = useRef(0);
+  const skyPeekUntilRef = useRef(0);
+  const dragLookRef = useRef({ active: false, x: 0, y: 0 });
   const audioRef = useRef(null);
   const cinemaVideoRef = useRef(null);
   const [photoTextures, setPhotoTextures] = useState([]);
@@ -506,6 +536,16 @@ export default function App() {
               { id: `${ev.ts}-finale`, finale: true },
             ]);
           });
+
+          socket.on('music:update', (ev) => {
+            if (ev?.url) {
+              setSharedMusicUrl(ev.url);
+              setSharedMusicBy(ev.by || 'Partner');
+              setMusicPanelOpen(true);
+              if (audioRef.current) audioRef.current.pause();
+              flashBanner(`🎵 ${ev.by || 'Partner'} started a song!`, 3000);
+            }
+          });
         });
       }
 
@@ -627,6 +667,9 @@ export default function App() {
       if (now - last > 8500) {
         zoneCooldownRef.current[zone.id] = now;
         triggerFirecrackers(zone.crackerOrigin, zone.showSkyText, false, zone.id);
+        if (zone.id !== 'cinema' && !cinemaActiveRef.current) {
+          skyPeekUntilRef.current = now + 3800;
+        }
         flashBanner(`${zone.emoji} ${zone.label} — ${CONFIG.skyMessage} 🎆`, 3800);
       }
 
@@ -723,6 +766,7 @@ export default function App() {
         startCinemaExperience();
       } else if (zoneId === 'swing') {
         setSwingActive(true);
+        setMusicPanelOpen(true); // Open Spotify/YouTube Music Player right at the Swing!
         const offsets = [-0.46, 0.46, 0];
         list.forEach((p, idx) => {
           const wp = getSwingSeatWorld(swingAngleRef.current || 0, offsets[idx % offsets.length]);
@@ -731,6 +775,7 @@ export default function App() {
           p.pitch = swingAngleRef.current || 0;
           p.animation = 'sit';
         });
+        flashBanner('🪑 Swing & Music — Paste any Spotify or YouTube song! 🎵', 3600);
       } else if (zoneId === 'gallery') {
         setGalleryOpen(true);
         if (me) {
@@ -876,7 +921,29 @@ export default function App() {
   }
 
   return (
-    <div className="relative w-full h-full bg-[#09061a] overflow-hidden">
+    <div
+      className="relative w-full h-full bg-[#09061a] overflow-hidden"
+      onPointerDown={(e) => {
+        if (e.target.tagName === 'CANVAS') {
+          dragLookRef.current = { active: true, x: e.clientX, y: e.clientY };
+        }
+      }}
+      onPointerMove={(e) => {
+        if (!dragLookRef.current.active) return;
+        const dx = e.clientX - dragLookRef.current.x;
+        const dy = e.clientY - dragLookRef.current.y;
+        dragLookRef.current.x = e.clientX;
+        dragLookRef.current.y = e.clientY;
+        headYawRef.current = Math.max(-1.1, Math.min(1.1, headYawRef.current - dx * 0.006));
+        headPitchRef.current = Math.max(-0.25, Math.min(0.82, headPitchRef.current - dy * 0.005));
+      }}
+      onPointerUp={() => {
+        dragLookRef.current.active = false;
+      }}
+      onPointerCancel={() => {
+        dragLookRef.current.active = false;
+      }}
+    >
       {/* Background romantic song (optional — add /public/audio/our-song.mp3) */}
       <audio ref={audioRef} src={CONFIG.songUrl} loop preload="none" />
 
@@ -927,6 +994,7 @@ export default function App() {
               isSelf={p.id === activePlayerId}
               headTarget={headTarget}
               headYawRef={p.id === activePlayerId && !riding && !cinemaActive ? headYawRef : null}
+              headPitchRef={p.id === activePlayerId && !riding && !cinemaActive ? headPitchRef : null}
               snapImmediate={riding}
             />
           );
@@ -944,6 +1012,9 @@ export default function App() {
           swingAngleRef={swingAngleRef}
           ferrisAngleRef={ferrisAngleRef}
           headYawRef={headYawRef}
+          headPitchRef={headPitchRef}
+          lookingAtSky={lookingAtSky}
+          skyPeekUntilRef={skyPeekUntilRef}
           onPositionTick={handlePositionTick}
           onActiveZoneChange={handleZoneChange}
           onNearbyPlayerChange={setNearbyPlayer}
@@ -982,8 +1053,22 @@ export default function App() {
             const me = playersRef.current.find((p) => p.id === activePlayerId);
             const pos = me ? [me.position[0], 0.3, me.position[2] - 2] : [0, 0.3, -10];
             triggerFirecrackers(pos, true, false, 'manual');
-            flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4000);
+            // Gently tilt camera UP for 4.5s so you watch the crackers burst & spell LOVE YOU BACCHA!
+            skyPeekUntilRef.current = Date.now() + 4500;
+            flashBanner(`🎆 ${CONFIG.skyMessage} 💕`, 4500);
           }}
+          lookingAtSky={lookingAtSky}
+          onToggleSkyLook={() => {
+            setLookingAtSky((prev) => {
+              const next = !prev;
+              if (!next) {
+                headPitchRef.current = 0;
+                headYawRef.current = 0;
+              }
+              return next;
+            });
+          }}
+          onToggleMusic={() => setMusicPanelOpen((v) => !v)}
           showSpecialButton={showSpecialButton}
           specialButtonLabel={specialButtonLabel}
           onSpecialAction={handleSpecialExit}
@@ -1012,6 +1097,25 @@ export default function App() {
         }}
         onReturn={() => setOutroStage(null)}
       />
+
+      {/* Swing / Island Spotify + YouTube Music Player (Zero local MP3 needed, synced across multiplayer!) */}
+      {entered && (
+        <SwingMusicPanel
+          open={musicPanelOpen}
+          onClose={() => setMusicPanelOpen(false)}
+          sharedUrl={sharedMusicUrl}
+          sharedBy={sharedMusicBy}
+          onShareUrl={(url) => {
+            const myName = players.find((p) => p.id === activePlayerId)?.name || 'You';
+            setSharedMusicUrl(url);
+            setSharedMusicBy(myName);
+            if (audioRef.current) audioRef.current.pause();
+            if (mode === 'online' && socketRef.current) {
+              socketRef.current.emit('music:set', { url, by: myName });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

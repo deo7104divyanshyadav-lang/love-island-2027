@@ -195,6 +195,16 @@ io.on('connection', (socket) => {
     socket.to(currentRoom).emit('fireworks:finale', { ts: Date.now() });
   });
 
+  // Sync Swing Music (Spotify / YouTube link) across all players in the room!
+  socket.on('music:set', (data = {}) => {
+    if (!currentRoom) return;
+    socket.to(currentRoom).emit('music:update', {
+      url: String(data.url || '').slice(0, 300),
+      by: String(data.by || 'Partner').slice(0, 24),
+      ts: Date.now(),
+    });
+  });
+
   socket.on('disconnect', () => {
     if (!currentRoom) return;
     const room = rooms.get(currentRoom);

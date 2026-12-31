@@ -12,7 +12,8 @@ export default function ChibiAvatar({
   accentColor = '#ff6fb5',
   isSelf = false,
   headTarget = null, // { yaw, pitch } optional override in radians
-  headYawRef = null, // live ref for 60fps Q/E manual head look!
+  headYawRef = null, // live ref for 60fps Q/E / drag manual head look!
+  headPitchRef = null, // live ref for 60fps R/F / sky manual head tilt!
   snapImmediate = false, // true when riding swing / ferris wheel so zero lag!
 }) {
   const rootRef = useRef();
@@ -158,9 +159,12 @@ export default function ChibiAvatar({
       if (typeof headTarget.pitch === 'number') targetHeadPitch = headTarget.pitch;
     }
 
-    // Add live 60fps Q/E manual head-look offset
+    // Add live 60fps manual head-look yaw/pitch (Q/E, R/F, drag, Look Sky)
     if (headYawRef && Math.abs(headYawRef.current) > 0.01) {
       targetHeadYaw = headYawRef.current;
+    }
+    if (headPitchRef && Math.abs(headPitchRef.current) > 0.01) {
+      targetHeadPitch = -headPitchRef.current;
     }
 
     // Smoothly turn head to target angles
