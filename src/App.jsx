@@ -16,6 +16,26 @@ import { playLoveChime, setSfxMuted } from './audio/sfx';
 
 const PLAYER_COLORS = ['#ff6fb5', '#7c9cff', '#ffd166'];
 
+const CINEMA_ORIGIN = [-6.8, 0, 1.2];
+const CINEMA_ROT_Y = 0.45;
+function cinemaLocalToWorld(lx, ly, lz) {
+  const c = Math.cos(CINEMA_ROT_Y);
+  const s = Math.sin(CINEMA_ROT_Y);
+  return [
+    CINEMA_ORIGIN[0] + lx * c + lz * s,
+    CINEMA_ORIGIN[1] + ly,
+    CINEMA_ORIGIN[2] - lx * s + lz * c,
+  ];
+}
+const CINEMA_FACE_SCREEN_ROT = Math.PI + CINEMA_ROT_Y;
+const CINEMA_SEATS = [
+  cinemaLocalToWorld(-0.95, 0.36, 1.65),
+  cinemaLocalToWorld(0.95, 0.36, 1.65),
+  cinemaLocalToWorld(0, 0.34, 2.55),
+];
+const CINEMA_CAM_POS = cinemaLocalToWorld(0, 2.7, 5.9);
+const CINEMA_CAM_LOOK = cinemaLocalToWorld(0, 2.2, -1.2);
+
 function clampIslandPosition(x, z) {
   // Keep players on the pier or the main island ellipse
   const onPier = Math.abs(x) <= 2.0 && z >= 9.0 && z <= 19.6;
@@ -84,6 +104,9 @@ function SceneRig({
       if (cameraMode === 'gallery') {
         targetPos.set(0, 2.25, 1.5);
         lookAtVec.set(0, 1.8, -2.4);
+      } else if (cameraMode === 'cinema') {
+        targetPos.set(CINEMA_CAM_POS[0], CINEMA_CAM_POS[1], CINEMA_CAM_POS[2]);
+        lookAtVec.set(CINEMA_CAM_LOOK[0], CINEMA_CAM_LOOK[1], CINEMA_CAM_LOOK[2]);
       } else if (cameraMode === 'swing') {
         targetPos.set(6.8 + 1.8, 2.2, 6.2);
         lookAtVec.set(6.8, 1.5, 2.0);
@@ -199,6 +222,9 @@ export default function App() {
   // Interactive zone overlays
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [cinemaOpen, setCinemaOpen] = useState(false);
+  const [cinemaActive, setCinemaActive] = useState(false);
+  const [cinemaPlaying, setCinemaPlaying] = useState(false);
+  const [cinemaVideoEl, setCinemaVideoEl] = useState(null);
   const [letterOpen, setLetterOpen] = useState(false);
   const [swingActive, setSwingActive] = useState(false);
   const [danceActive, setDanceActive] = useState(false);
@@ -208,12 +234,16 @@ export default function App() {
   // Firecracker events queue
   const [fireEvents, setFireEvents] = useState([]);
   const zoneCooldownRef = useRef({});
+  const cinemaCooldownRef = useRef(0);
+  const cinemaActiveRef = useRef(false);
+  cinemaActiveRef.current = cinemaActive;
   const socketRef = useRef(null);
   const playersRef = useRef(players);
   const joystickRef = useRef({ x: 0, y: 0 });
   const keysRef = useRef(new Set());
   const ferrisAngleRef = useRef(0);
   const audioRef = useRef(null);
+  const cinemaVideoRef = useRef(null);
   const [photoTextures, setPhotoTextures] = useState([]);
 
   playersRef.current = players;
@@ -435,7 +465,70 @@ export default function App() {
     [mode]
   );
 
+  // Seat BOTH (all) characters on the Outdoor Cinema beanbags & auto-play video WITH audio!
+  const startCinemaExperience = useCallback(() => {
+    setCinemaActive(true);
+    setSwingActive(false);
+    setFerrisActive(false);
+    setGalleryOpen(false);
+    setOutroStage(null);
+
+    playersRef.current.forEach((p, idx) => {
+      const seat = CINEMA_SEATS[idx % CINEMA_SEATS.length];
+      p.position = [seat[0], seat[1], seat[2]];
+      p.rotation = CINEMA_FACE_SCREEN_ROT;
+      p.animation = 'sit';
+    });
+
+    // Pause background song so the video's own embedded audio plays cleanly
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+
+    const vid = cinemaVideoRef.current;
+    if (vid) {
+      vid.muted = muted;
+      const playPromise = vid.play();
+      setCinemaPlaying(true);
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          // If browser blocks unmuted autoplay, fallback silently and tell user to tap Play/Unmute
+          vid.muted = true;
+          vid.play().catch(() => {});
+          flashBanner('Tap "Unmute" button to hear the video audio 🔊', 4200);
+        });
+      }
+    }
+
+    flashBanner('🎬 Cozy Movie Time — Sit back & enjoy together! 💕', 3600);
+  }, [flashBanner, muted]);
+
+  const stopCinemaExperience = useCallback(() => {
+    setCinemaActive(false);
+    setCinemaPlaying(false);
+    setCinemaOpen(false);
+    cinemaCooldownRef.current = Date.now() + 6000;
+
+    const vid = cinemaVideoRef.current;
+    if (vid) {
+      vid.pause();
+    }
+
+    // Resume background song if not muted
+    if (audioRef.current && !muted) {
+      audioRef.current.play().catch(() => {});
+    }
+
+    // Stand everyone up just outside the cinema trigger area
+    const exitPos = cinemaLocalToWorld(0, 0, 4.3);
+    playersRef.current.forEach((p, idx) => {
+      p.position = [exitPos[0] + (idx - 0.5) * 0.9, 0, exitPos[2]];
+      p.animation = 'idle';
+    });
+  }, [muted]);
+
   // Auto-burst firecrackers + "LOVE YOU BACCHA" when entering any zone!
+  // Stepping near the Outdoor Cinema zone auto-plays the video WITH audio AND sits BOTH characters!
   const handleZoneChange = useCallback(
     (zone) => {
       setActiveZone(zone);
@@ -448,8 +541,12 @@ export default function App() {
         triggerFirecrackers(zone.crackerOrigin, zone.showSkyText, false, zone.id);
         flashBanner(`${zone.emoji} ${zone.label} — ${CONFIG.skyMessage} 🎆`, 3800);
       }
+
+      if (zone.id === 'cinema' && !cinemaActiveRef.current && now > cinemaCooldownRef.current) {
+        startCinemaExperience();
+      }
     },
-    [flashBanner, triggerFirecrackers]
+    [flashBanner, startCinemaExperience, triggerFirecrackers]
   );
 
   // Couple interactions: Kiss, Hug, Hold Hands, Release
@@ -535,7 +632,7 @@ export default function App() {
       if (zoneId === 'heart' && other) {
         handleCoupleAction('hug', other.id);
       } else if (zoneId === 'cinema') {
-        setCinemaOpen(true);
+        startCinemaExperience();
       } else if (zoneId === 'swing') {
         setSwingActive(true);
         if (me) {
@@ -577,7 +674,7 @@ export default function App() {
         setOutroStage('prompt');
       }
     },
-    [activePlayerId, flashBanner, handleCoupleAction, triggerFirecrackers]
+    [activePlayerId, flashBanner, handleCoupleAction, startCinemaExperience, triggerFirecrackers]
   );
 
   // Switch controlled character in Local Duo/Trio mode
@@ -595,6 +692,15 @@ export default function App() {
     (zoneId) => {
       const zone = CONFIG.zones.find((z) => z.id === zoneId);
       if (!zone) return;
+      if (zoneId === 'cinema') {
+        cinemaCooldownRef.current = 0;
+        startCinemaExperience();
+        handleZoneChange(zone);
+        return;
+      }
+      if (cinemaActiveRef.current) {
+        stopCinemaExperience();
+      }
       const list = playersRef.current;
       list.forEach((p, idx) => {
         p.position = [zone.position[0] + (idx - 0.5) * 0.9, 0, zone.position[2] + (idx === 2 ? 1.0 : 0.2)];
@@ -606,7 +712,7 @@ export default function App() {
       setOutroStage(null);
       handleZoneChange(zone);
     },
-    [handleZoneChange]
+    [handleZoneChange, startCinemaExperience, stopCinemaExperience]
   );
 
   const handleToggleMute = useCallback(() => {
@@ -615,6 +721,9 @@ export default function App() {
       setSfxMuted(next);
       if (audioRef.current) {
         audioRef.current.muted = next;
+      }
+      if (cinemaVideoRef.current) {
+        cinemaVideoRef.current.muted = next;
       }
       return next;
     });
@@ -629,6 +738,8 @@ export default function App() {
     ? 'outro'
     : outroStage === 'prompt'
     ? 'outroPrompt'
+    : cinemaActive
+    ? 'cinema'
     : galleryOpen
     ? 'gallery'
     : swingActive
@@ -637,14 +748,20 @@ export default function App() {
     ? 'ferris'
     : 'follow';
 
-  const showSpecialButton = galleryOpen || swingActive || ferrisActive;
-  const specialButtonLabel = galleryOpen
+  const showSpecialButton = galleryOpen || swingActive || ferrisActive || cinemaActive;
+  const specialButtonLabel = cinemaActive
+    ? 'Stand Up & Leave Cinema'
+    : galleryOpen
     ? 'Exit Gallery'
     : swingActive
     ? 'Exit Swing'
     : 'Exit Ferris Wheel';
 
   function handleSpecialExit() {
+    if (cinemaActive) {
+      stopCinemaExperience();
+      return;
+    }
     setGalleryOpen(false);
     setSwingActive(false);
     setFerrisActive(false);
@@ -659,12 +776,28 @@ export default function App() {
       {/* Background romantic song (optional — add /public/audio/our-song.mp3) */}
       <audio ref={audioRef} src={CONFIG.songUrl} loop preload="none" />
 
+      {/* Managed Outdoor Cinema Video (with its own embedded audio, rendered directly on the 3D screen!) */}
+      <video
+        ref={(el) => {
+          cinemaVideoRef.current = el;
+          if (el && el !== cinemaVideoEl) setCinemaVideoEl(el);
+        }}
+        src={CONFIG.cinemaVideoUrl}
+        playsInline
+        loop
+        preload="auto"
+        crossOrigin="anonymous"
+        className="hidden"
+      />
+
       <Canvas camera={{ position: [0, 7.5, 22], fov: 50 }} dpr={[1, 1.75]}>
         <IslandWorld
           coupleLabel={coupleLabel}
           activeZone={activeZone?.id}
           galleryOpen={galleryOpen}
           cinemaOpen={cinemaOpen}
+          cinemaVideoEl={cinemaVideoEl}
+          cinemaPlaying={cinemaPlaying}
           swingOccupied={swingActive}
           danceActive={danceActive}
           ferrisAngleRef={ferrisAngleRef}

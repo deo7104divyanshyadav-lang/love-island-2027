@@ -66,7 +66,7 @@ export const CONFIG = {
       radius: 3.6,
       crackerOrigin: [-7.5, 0.3, -1.8],
       showSkyText: true,
-      buttonLabel: 'Play Our Song',
+      buttonLabel: 'Watch Together',
       emoji: '🎬',
     },
     {

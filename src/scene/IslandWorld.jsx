@@ -86,6 +86,8 @@ export default function IslandWorld({
   activeZone = 'pier',
   galleryOpen = false,
   cinemaOpen = false,
+  cinemaVideoEl = null,
+  cinemaPlaying = false,
   swingOccupied = false,
   danceActive = false,
   ferrisAngleRef,
@@ -159,6 +161,16 @@ export default function IslandWorld({
   );
 
   const cinemaCanvas = useMemo(() => createCinemaCanvasTexture(), []);
+
+  // Live VideoTexture from the single managed <video> element in App.jsx
+  const cinemaVideoTexture = useMemo(() => {
+    if (!cinemaVideoEl) return null;
+    const tex = new THREE.VideoTexture(cinemaVideoEl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  }, [cinemaVideoEl]);
 
   const fallbackPhotos = useMemo(
     () => CONFIG.galleryPhotos.map((p, i) => createPlaceholderPhotoTexture(i, p.caption)),
@@ -356,60 +368,82 @@ export default function IslandWorld({
          ========================================= */}
       <group position={[-6.8, 0, 1.2]} rotation={[0, 0.45, 0]}>
         {/* Frame posts */}
-        <mesh position={[-2.7, 1.85, -1.6]}>
-          <boxGeometry args={[0.28, 3.7, 0.28]} />
+        <mesh position={[-2.9, 2.35, -1.6]}>
+          <boxGeometry args={[0.26, 4.7, 0.26]} />
           <meshStandardMaterial color="#3c261f" />
         </mesh>
-        <mesh position={[2.7, 1.85, -1.6]}>
-          <boxGeometry args={[0.28, 3.7, 0.28]} />
+        <mesh position={[2.9, 2.35, -1.6]}>
+          <boxGeometry args={[0.26, 4.7, 0.26]} />
           <meshStandardMaterial color="#3c261f" />
         </mesh>
-        <mesh position={[0, 3.6, -1.6]}>
-          <boxGeometry args={[5.8, 0.3, 0.32]} />
+        <mesh position={[0, 4.62, -1.6]}>
+          <boxGeometry args={[6.2, 0.3, 0.32]} />
           <meshStandardMaterial color="#3c261f" />
         </mesh>
-        {/* Backing */}
-        <mesh position={[0, 2.0, -1.62]}>
-          <boxGeometry args={[5.2, 2.95, 0.14]} />
-          <meshStandardMaterial color="#181226" />
+        {/* Dark velvet backing */}
+        <mesh position={[0, 2.35, -1.62]}>
+          <boxGeometry args={[5.5, 4.35, 0.14]} />
+          <meshStandardMaterial color="#140b24" />
         </mesh>
-        {/* Screen */}
-        <mesh position={[0, 2.0, -1.52]}>
-          <planeGeometry args={[4.85, 2.65]} />
-          <meshBasicMaterial map={cinemaCanvas.texture} toneMapped={false} />
+        {/* Centered 9:16 portrait screen (matches Untitled design.mp4 naturally with no stretch!) */}
+        <mesh position={[0, 2.35, -1.52]}>
+          <planeGeometry args={[2.32, 4.12]} />
+          <meshBasicMaterial
+            map={cinemaPlaying && cinemaVideoTexture ? cinemaVideoTexture : cinemaCanvas.texture}
+            toneMapped={false}
+          />
+        </mesh>
+        {/* Glowing neon trim around video screen */}
+        <mesh position={[0, 2.35, -1.535]}>
+          <planeGeometry args={[2.46, 4.26]} />
+          <meshBasicMaterial color={cinemaPlaying ? '#ff5fb2' : '#7c3aed'} toneMapped={false} />
         </mesh>
         {/* Speakers */}
-        <mesh position={[-2.95, 1.0, -1.3]}>
-          <boxGeometry args={[0.62, 1.25, 0.55]} />
+        <mesh position={[-2.25, 1.15, -1.35]}>
+          <boxGeometry args={[0.68, 1.45, 0.55]} />
           <meshStandardMaterial color="#1d1829" />
         </mesh>
-        <mesh position={[2.95, 1.0, -1.3]}>
-          <boxGeometry args={[0.62, 1.25, 0.55]} />
+        <mesh position={[2.25, 1.15, -1.35]}>
+          <boxGeometry args={[0.68, 1.45, 0.55]} />
           <meshStandardMaterial color="#1d1829" />
         </mesh>
-        {/* Cozy Beanbags */}
-        <mesh position={[-1.4, 0.32, 1.3]} scale={[1.2, 0.65, 1.2]}>
-          <sphereGeometry args={[0.6, 14, 14]} />
+        {/* Speaker woofers */}
+        <mesh position={[-2.25, 1.38, -1.06]}>
+          <circleGeometry args={[0.2, 16]} />
+          <meshBasicMaterial color={cinemaPlaying ? '#ff79c6' : '#6b7280'} />
+        </mesh>
+        <mesh position={[2.25, 1.38, -1.06]}>
+          <circleGeometry args={[0.2, 16]} />
+          <meshBasicMaterial color={cinemaPlaying ? '#ff79c6' : '#6b7280'} />
+        </mesh>
+        {/* Cozy Beanbags (exact seat positions matched in App.jsx!) */}
+        <mesh position={[-0.95, 0.3, 1.65]} scale={[1.15, 0.62, 1.15]}>
+          <sphereGeometry args={[0.62, 16, 16]} />
           <meshStandardMaterial color="#e879f9" roughness={0.8} />
         </mesh>
-        <mesh position={[1.4, 0.32, 1.3]} scale={[1.2, 0.65, 1.2]}>
-          <sphereGeometry args={[0.6, 14, 14]} />
+        <mesh position={[0.95, 0.3, 1.65]} scale={[1.15, 0.62, 1.15]}>
+          <sphereGeometry args={[0.62, 16, 16]} />
           <meshStandardMaterial color="#f472b6" roughness={0.8} />
         </mesh>
+        {/* Extra 3rd cozy beanbag for 3-player mode */}
+        <mesh position={[0, 0.28, 2.55]} scale={[1.1, 0.58, 1.1]}>
+          <sphereGeometry args={[0.58, 16, 16]} />
+          <meshStandardMaterial color="#a855f7" roughness={0.8} />
+        </mesh>
         {/* Fairy light bulbs across top */}
-        {[-2.2, -1.4, -0.6, 0.2, 1.0, 1.8, 2.4].map((bx, i) => (
-          <mesh key={i} position={[bx, 3.38, -1.42]}>
-            <sphereGeometry args={[0.08, 8, 8]} />
+        {[-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4].map((bx, i) => (
+          <mesh key={i} position={[bx, 4.4, -1.42]}>
+            <sphereGeometry args={[0.09, 8, 8]} />
             <meshStandardMaterial
               color="#fff0aa"
-              emissive={cinemaOpen ? '#ff5fb2' : '#ffd166'}
-              emissiveIntensity={2.5}
+              emissive={cinemaOpen || cinemaPlaying ? '#ff5fb2' : '#ffd166'}
+              emissiveIntensity={2.6}
               toneMapped={false}
             />
           </mesh>
         ))}
-        <Lantern position={[-2.2, 0, 1.8]} />
-        <Lantern position={[2.2, 0, 1.8]} />
+        <Lantern position={[-2.4, 0, 1.9]} />
+        <Lantern position={[2.4, 0, 1.9]} />
       </group>
 
       {/* =========================================
