@@ -5,11 +5,15 @@ import { Html } from '@react-three/drei';
 export default function ChibiAvatar({
   position = [0, 0, 0],
   rotation = 0,
+  pitch = 0,
   gender = 'male',
   name = 'Love',
   animation = 'idle',
   accentColor = '#ff6fb5',
   isSelf = false,
+  headTarget = null, // { yaw, pitch } optional override in radians
+  headYawRef = null, // live ref for 60fps Q/E manual head look!
+  snapImmediate = false, // true when riding swing / ferris wheel so zero lag!
 }) {
   const rootRef = useRef();
   const bodyRef = useRef();
@@ -28,31 +32,50 @@ export default function ChibiAvatar({
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
+    const dt = Math.min(delta, 0.05);
     if (!rootRef.current) return;
 
-    // Smooth position & rotation interpolation for remote / walking updates
-    rootRef.current.position.x += (position[0] - rootRef.current.position.x) * Math.min(1, delta * 12);
-    rootRef.current.position.y += (position[1] - rootRef.current.position.y) * Math.min(1, delta * 12);
-    rootRef.current.position.z += (position[2] - rootRef.current.position.z) * Math.min(1, delta * 12);
+    if (snapImmediate) {
+      // Lock pixel-tight onto moving swing bench or ferris wheel cabin!
+      rootRef.current.position.set(position[0], position[1], position[2]);
+      rootRef.current.rotation.y = rotation;
+      rootRef.current.rotation.x = pitch;
+    } else {
+      const k = Math.min(1, dt * 12);
+      rootRef.current.position.x += (position[0] - rootRef.current.position.x) * k;
+      rootRef.current.position.y += (position[1] - rootRef.current.position.y) * k;
+      rootRef.current.position.z += (position[2] - rootRef.current.position.z) * k;
+      rootRef.current.rotation.x += (pitch - rootRef.current.rotation.x) * k;
 
-    // Shortest angle lerp
-    let diff = rotation - rootRef.current.rotation.y;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    rootRef.current.rotation.y += diff * Math.min(1, delta * 12);
+      let diff = rotation - rootRef.current.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rootRef.current.rotation.y += diff * k;
+    }
 
-    if (!bodyRef.current || !headRef.current || !leftArmRef.current || !rightArmRef.current || !leftLegRef.current || !rightLegRef.current) {
+    if (
+      !bodyRef.current ||
+      !headRef.current ||
+      !leftArmRef.current ||
+      !rightArmRef.current ||
+      !leftLegRef.current ||
+      !rightLegRef.current
+    ) {
       return;
     }
 
-    // Reset baseline
+    // Reset baseline pose
     bodyRef.current.position.y = 0;
     bodyRef.current.rotation.set(0, 0, 0);
-    headRef.current.rotation.set(0, 0, 0);
     leftArmRef.current.rotation.set(0, 0, 0.18);
     rightArmRef.current.rotation.set(0, 0, -0.18);
     leftLegRef.current.rotation.set(0, 0, 0);
     rightLegRef.current.rotation.set(0, 0, 0);
+
+    // Expressive default head targets (always alive!)
+    let targetHeadYaw = Math.sin(t * 0.9 + (isFemale ? 1.4 : 0)) * 0.45;
+    let targetHeadPitch = Math.sin(t * 0.55) * 0.12;
+    let targetHeadRoll = Math.sin(t * 0.7) * 0.06;
 
     if (animation === 'walk') {
       const s = Math.sin(t * 10);
@@ -61,25 +84,33 @@ export default function ChibiAvatar({
       rightLegRef.current.rotation.x = -s * 0.6;
       leftArmRef.current.rotation.x = -s * 0.5;
       rightArmRef.current.rotation.x = s * 0.5;
+      targetHeadYaw = Math.sin(t * 2.5) * 0.22;
+      targetHeadPitch = -0.05 + Math.abs(Math.sin(t * 10)) * -0.04;
+      targetHeadRoll = Math.sin(t * 5) * 0.06;
     } else if (animation === 'hug') {
       bodyRef.current.position.y = Math.sin(t * 4) * 0.04;
-      bodyRef.current.rotation.x = 0.12;
+      bodyRef.current.rotation.x = 0.14;
       leftArmRef.current.rotation.set(-1.15, 0, 0.45);
       rightArmRef.current.rotation.set(-1.15, 0, -0.45);
-      headRef.current.rotation.z = Math.sin(t * 2.5) * 0.08;
+      targetHeadYaw = isFemale ? 0.18 : -0.18;
+      targetHeadPitch = -0.08;
+      targetHeadRoll = Math.sin(t * 2.5) * 0.12;
     } else if (animation === 'kiss') {
       bodyRef.current.position.y = Math.abs(Math.sin(t * 3.5)) * 0.05;
       bodyRef.current.rotation.x = 0.22;
-      headRef.current.rotation.x = -0.14;
-      headRef.current.rotation.z = Math.sin(t * 2) * 0.08;
       leftArmRef.current.rotation.set(-0.9, 0, 0.35);
       rightArmRef.current.rotation.set(-0.9, 0, -0.35);
+      targetHeadYaw = 0;
+      targetHeadPitch = -0.16;
+      targetHeadRoll = Math.sin(t * 2.0) * 0.1;
     } else if (animation === 'holdHands') {
       const s = Math.sin(t * 5);
       bodyRef.current.position.y = Math.abs(s) * 0.04;
       leftArmRef.current.rotation.set(-0.35, 0, 0.55);
       rightArmRef.current.rotation.set(-0.35, 0, -0.55);
-      headRef.current.rotation.z = Math.sin(t * 2) * 0.06;
+      targetHeadYaw = Math.sin(t * 1.6 + (isFemale ? 0.8 : 0)) * 0.35;
+      targetHeadPitch = -0.06;
+      targetHeadRoll = Math.sin(t * 2) * 0.08;
     } else if (animation === 'dance') {
       bodyRef.current.position.y = Math.abs(Math.sin(t * 8)) * 0.16;
       bodyRef.current.rotation.y = Math.sin(t * 4) * 0.35;
@@ -88,17 +119,54 @@ export default function ChibiAvatar({
       rightArmRef.current.rotation.set(-Math.sin(t * 8) * 1.1 - 1.1, 0, -0.55);
       leftLegRef.current.rotation.x = Math.sin(t * 8) * 0.4;
       rightLegRef.current.rotation.x = -Math.sin(t * 8) * 0.4;
-    } else if (animation === 'sit' || animation === 'ferris') {
-      bodyRef.current.position.y = -0.18;
-      leftLegRef.current.rotation.x = -1.35;
-      rightLegRef.current.rotation.x = -1.35;
-      leftArmRef.current.rotation.x = -0.45;
-      rightArmRef.current.rotation.x = -0.45;
+      targetHeadYaw = Math.sin(t * 4) * 0.42;
+      targetHeadPitch = Math.sin(t * 8) * 0.12;
+      targetHeadRoll = Math.cos(t * 4) * 0.12;
+    } else if (animation === 'sit') {
+      // Natural seated pose on bench / beanbag
+      bodyRef.current.position.y = -0.22;
+      leftLegRef.current.rotation.x = -1.48;
+      rightLegRef.current.rotation.x = -1.48;
+      // Gentle playful leg kick while swinging!
+      leftLegRef.current.rotation.x += Math.sin(t * 2.1 + 0.4) * 0.18;
+      rightLegRef.current.rotation.x += Math.sin(t * 2.1 - 0.4) * 0.18;
+      leftArmRef.current.rotation.set(-0.55, 0, 0.32);
+      rightArmRef.current.rotation.set(-0.55, 0, -0.32);
+      targetHeadYaw = Math.sin(t * 1.2 + (isFemale ? 2.1 : 0)) * 0.48;
+      targetHeadPitch = -0.14 + Math.sin(t * 1.8) * 0.08;
+      targetHeadRoll = Math.sin(t * 1.5) * 0.08;
+    } else if (animation === 'ferris') {
+      // Cozy seated ride inside Ferris Wheel cabin looking at the sky & each other!
+      bodyRef.current.position.y = -0.2;
+      leftLegRef.current.rotation.x = -1.42;
+      rightLegRef.current.rotation.x = -1.42;
+      leftArmRef.current.rotation.set(-0.65, 0, 0.45);
+      rightArmRef.current.rotation.set(-0.65, 0, -0.45);
+      targetHeadYaw = Math.sin(t * 0.85 + (isFemale ? Math.PI : 0)) * 0.62;
+      targetHeadPitch = -0.26 + Math.sin(t * 1.1) * 0.14;
+      targetHeadRoll = Math.sin(t * 0.9) * 0.09;
     } else {
-      // Gentle idle breathing
-      bodyRef.current.position.y = Math.sin(t * 2.4 + (isFemale ? 1 : 0)) * 0.03;
-      headRef.current.rotation.y = Math.sin(t * 1.1) * 0.08;
+      // Lively idle breathing + curious head look-around
+      bodyRef.current.position.y = Math.sin(t * 2.4 + (isFemale ? 1 : 0)) * 0.035;
+      targetHeadYaw = Math.sin(t * 0.95 + (isFemale ? 1.8 : 0)) * 0.52;
+      targetHeadPitch = Math.sin(t * 0.6 + (isFemale ? 0.9 : 0)) * 0.14;
     }
+
+    // Override with live smart head target (partner eye-contact, cinema screen, fireworks)
+    if (headTarget) {
+      if (typeof headTarget.yaw === 'number') targetHeadYaw = headTarget.yaw;
+      if (typeof headTarget.pitch === 'number') targetHeadPitch = headTarget.pitch;
+    }
+
+    // Add live 60fps Q/E manual head-look offset
+    if (headYawRef && Math.abs(headYawRef.current) > 0.01) {
+      targetHeadYaw = headYawRef.current;
+    }
+
+    // Smoothly turn head to target angles
+    headRef.current.rotation.y += (targetHeadYaw - headRef.current.rotation.y) * Math.min(1, dt * 7);
+    headRef.current.rotation.x += (targetHeadPitch - headRef.current.rotation.x) * Math.min(1, dt * 7);
+    headRef.current.rotation.z += (targetHeadRoll - headRef.current.rotation.z) * Math.min(1, dt * 6);
 
     if (heartsRef.current) {
       heartsRef.current.rotation.y = t * 1.8;
@@ -107,18 +175,21 @@ export default function ChibiAvatar({
   });
 
   const showHearts = animation === 'hug' || animation === 'kiss' || animation === 'holdHands';
+  const showGroundRing = animation !== 'sit' && animation !== 'ferris';
 
   return (
-    <group ref={rootRef} position={position} rotation={[0, rotation, 0]}>
-      {/* Soft ground glow ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[0.38, 0.5, 24]} />
-        <meshBasicMaterial
-          color={isSelf ? '#ff79c6' : accentColor}
-          transparent
-          opacity={isSelf ? 0.65 : 0.35}
-        />
-      </mesh>
+    <group ref={rootRef} position={position} rotation={[pitch, rotation, 0]}>
+      {/* Soft ground glow ring (hidden when seated up on swing/ferris!) */}
+      {showGroundRing && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+          <ringGeometry args={[0.38, 0.5, 24]} />
+          <meshBasicMaterial
+            color={isSelf ? '#ff79c6' : accentColor}
+            transparent
+            opacity={isSelf ? 0.65 : 0.35}
+          />
+        </mesh>
+      )}
 
       <group ref={bodyRef}>
         {/* Legs */}
@@ -180,7 +251,7 @@ export default function ChibiAvatar({
           </mesh>
         </group>
 
-        {/* Head */}
+        {/* Expressive Articulated Head */}
         <group ref={headRef} position={[0, 1.24, 0]}>
           <mesh>
             <sphereGeometry args={[0.34, 18, 18]} />
@@ -208,12 +279,12 @@ export default function ChibiAvatar({
             </>
           ) : (
             <>
-              {/* Styled front quiff / hair tuft */}
+              {/* Styled front quiff */}
               <mesh position={[0, 0.28, 0.16]} rotation={[0.4, 0, 0]}>
                 <boxGeometry args={[0.36, 0.12, 0.24]} />
                 <meshStandardMaterial color={hairColor} roughness={0.75} />
               </mesh>
-              {/* Subtle glowing hoodie stripe */}
+              {/* Hoodie accent */}
               <mesh position={[0, -0.34, 0.2]}>
                 <boxGeometry args={[0.08, 0.08, 0.05]} />
                 <meshStandardMaterial color="#a78bfa" emissive="#a78bfa" emissiveIntensity={0.8} />

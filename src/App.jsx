@@ -36,6 +36,52 @@ const CINEMA_SEATS = [
 const CINEMA_CAM_POS = cinemaLocalToWorld(0, 2.7, 5.9);
 const CINEMA_CAM_LOOK = cinemaLocalToWorld(0, 2.2, -1.2);
 
+// Exact world transforms matching IslandWorld.jsx Beach Swing & Ferris Wheel!
+const SWING_ORIGIN = [6.8, 0, 2.2];
+const SWING_ROT_Y = -0.45;
+const SWING_PIVOT_Y = 3.18;
+const SWING_SEAT_LOCAL_Y = -2.28; // Snugly on top of the wooden swing bench!
+
+function getSwingSeatWorld(swingAngle, seatOffsetX = 0) {
+  const lx = seatOffsetX;
+  const ly = SWING_SEAT_LOCAL_Y;
+  const lz = 0.04;
+  // Rotate around local X pivot by swingAngle
+  const rx = lx;
+  const ry = ly * Math.cos(swingAngle) - lz * Math.sin(swingAngle);
+  const rz = ly * Math.sin(swingAngle) + lz * Math.cos(swingAngle);
+  // Rotate around Y by SWING_ROT_Y and translate to SWING_ORIGIN
+  const c = Math.cos(SWING_ROT_Y);
+  const s = Math.sin(SWING_ROT_Y);
+  return [
+    SWING_ORIGIN[0] + rx * c + rz * s,
+    SWING_ORIGIN[1] + SWING_PIVOT_Y + ry,
+    SWING_ORIGIN[2] - rx * s + rz * c,
+  ];
+}
+
+const FERRIS_ORIGIN = [7.6, 0, -6.5];
+const FERRIS_ROT_Y = -0.55;
+const FERRIS_CENTER_Y = 5.6;
+const FERRIS_RADIUS = 4.2;
+
+function getFerrisCabinWorld(wheelAngle, seatOffsetX = 0, localOffsetY = -0.44, localOffsetZ = -0.05) {
+  // Cabin 0 center in wheel group local space
+  const cabX = Math.cos(wheelAngle) * FERRIS_RADIUS;
+  const cabY = Math.sin(wheelAngle) * FERRIS_RADIUS + FERRIS_CENTER_Y;
+  // Because cabin counter-rotates to stay upright, seat offset is added directly!
+  const lx = cabX + seatOffsetX;
+  const ly = cabY + localOffsetY;
+  const lz = localOffsetZ;
+  const c = Math.cos(FERRIS_ROT_Y);
+  const s = Math.sin(FERRIS_ROT_Y);
+  return [
+    FERRIS_ORIGIN[0] + lx * c + lz * s,
+    FERRIS_ORIGIN[1] + ly,
+    FERRIS_ORIGIN[2] - lx * s + lz * c,
+  ];
+}
+
 function clampIslandPosition(x, z) {
   // Keep players on the pier or the main island ellipse
   const onPier = Math.abs(x) <= 2.0 && z >= 9.0 && z <= 19.6;
@@ -71,7 +117,9 @@ function SceneRig({
   joystickRef,
   keysRef,
   cameraMode,
+  swingAngleRef,
   ferrisAngleRef,
+  headYawRef,
   onPositionTick,
   onActiveZoneChange,
   onNearbyPlayerChange,
@@ -108,15 +156,38 @@ function SceneRig({
         targetPos.set(CINEMA_CAM_POS[0], CINEMA_CAM_POS[1], CINEMA_CAM_POS[2]);
         lookAtVec.set(CINEMA_CAM_LOOK[0], CINEMA_CAM_LOOK[1], CINEMA_CAM_LOOK[2]);
       } else if (cameraMode === 'swing') {
-        targetPos.set(6.8 + 1.8, 2.2, 6.2);
-        lookAtVec.set(6.8, 1.5, 2.0);
+        // Lock BOTH (all) players pixel-tight onto the moving wooden swing bench!
+        const swAng = swingAngleRef.current || 0;
+        const offsets = [-0.46, 0.46, 0];
+        list.forEach((p, idx) => {
+          const wp = getSwingSeatWorld(swAng, offsets[idx % offsets.length]);
+          p.position[0] = wp[0];
+          p.position[1] = wp[1];
+          p.position[2] = wp[2];
+          p.rotation = SWING_ROT_Y;
+          p.pitch = swAng;
+          p.animation = 'sit';
+        });
+        targetPos.set(SWING_ORIGIN[0] - 2.6, 2.55, SWING_ORIGIN[2] + 5.2);
+        lookAtVec.set(SWING_ORIGIN[0], 1.55, SWING_ORIGIN[2]);
       } else if (cameraMode === 'ferris') {
-        const ang = ferrisAngleRef.current || 0;
-        const r = 4.2;
-        const localX = Math.cos(ang) * r;
-        const localY = Math.sin(ang) * r + 5.6;
-        targetPos.set(7.6 + localX * 0.4 - 3.8, localY + 1.0, -6.5 + 8.5);
-        lookAtVec.set(7.6, localY, -6.5);
+        // Lock BOTH (all) players pixel-tight INSIDE upright rotating Cabin 0!
+        const wAng = ferrisAngleRef.current || 0;
+        const offsets = [-0.3, 0.3, 0];
+        list.forEach((p, idx) => {
+          const wp = getFerrisCabinWorld(wAng, offsets[idx % offsets.length]);
+          p.position[0] = wp[0];
+          p.position[1] = wp[1];
+          p.position[2] = wp[2];
+          p.rotation = FERRIS_ROT_Y;
+          p.pitch = 0;
+          p.animation = 'ferris';
+        });
+        // Smoothly follow Cabin 0 from right in front so you clearly see them riding into the moonlit sky!
+        const cabCenter = getFerrisCabinWorld(wAng, 0, 0.3, 0);
+        const camWorld = getFerrisCabinWorld(wAng, -1.2, 1.0, 5.8);
+        targetPos.set(camWorld[0], Math.max(2.2, camWorld[1]), camWorld[2]);
+        lookAtVec.set(cabCenter[0], cabCenter[1], cabCenter[2]);
       } else if (cameraMode === 'outro') {
         targetPos.set(0, 12.5, -26.5);
         lookAtVec.set(0, 3.0, -2.0);
@@ -165,9 +236,24 @@ function SceneRig({
           me.animation = 'idle';
         }
 
+        // Smooth Q/E manual head look left/right
+        const lookKeys = keysRef.current;
+        if (lookKeys.has('KeyQ')) {
+          headYawRef.current = Math.min(0.85, headYawRef.current + dt * 2.2);
+        } else if (lookKeys.has('KeyE')) {
+          headYawRef.current = Math.max(-0.85, headYawRef.current - dt * 2.2);
+        } else {
+          headYawRef.current *= Math.pow(0.15, dt);
+        }
+
         // Third-person follow camera behind/above player
         targetPos.set(me.position[0], me.position[1] + 4.8, me.position[2] + 7.6);
         lookAtVec.set(me.position[0], me.position[1] + 1.2, me.position[2] - 1.5);
+      }
+
+      // Reset pitch when not on swing
+      if (cameraMode !== 'swing') {
+        me.pitch = 0;
       }
 
       // Check zone & nearby players periodically (every ~100ms)
@@ -241,7 +327,9 @@ export default function App() {
   const playersRef = useRef(players);
   const joystickRef = useRef({ x: 0, y: 0 });
   const keysRef = useRef(new Set());
+  const swingAngleRef = useRef(0);
   const ferrisAngleRef = useRef(0);
+  const headYawRef = useRef(0);
   const audioRef = useRef(null);
   const cinemaVideoRef = useRef(null);
   const [photoTextures, setPhotoTextures] = useState([]);
@@ -635,16 +723,14 @@ export default function App() {
         startCinemaExperience();
       } else if (zoneId === 'swing') {
         setSwingActive(true);
-        if (me) {
-          me.position = [6.35, 0.65, 2.2];
-          me.rotation = 0;
-          me.animation = 'sit';
-        }
-        if (other) {
-          other.position = [7.25, 0.65, 2.2];
-          other.rotation = 0;
-          other.animation = 'sit';
-        }
+        const offsets = [-0.46, 0.46, 0];
+        list.forEach((p, idx) => {
+          const wp = getSwingSeatWorld(swingAngleRef.current || 0, offsets[idx % offsets.length]);
+          p.position = [wp[0], wp[1], wp[2]];
+          p.rotation = SWING_ROT_Y;
+          p.pitch = swingAngleRef.current || 0;
+          p.animation = 'sit';
+        });
       } else if (zoneId === 'gallery') {
         setGalleryOpen(true);
         if (me) {
@@ -667,7 +753,16 @@ export default function App() {
         flashBanner('💃 Dance floor is all yours tonight! 🎶');
       } else if (zoneId === 'ferris') {
         setFerrisActive(true);
+        const offsets = [-0.3, 0.3, 0];
+        list.forEach((p, idx) => {
+          const wp = getFerrisCabinWorld(ferrisAngleRef.current || 0, offsets[idx % offsets.length]);
+          p.position = [wp[0], wp[1], wp[2]];
+          p.rotation = FERRIS_ROT_Y;
+          p.pitch = 0;
+          p.animation = 'ferris';
+        });
         triggerFirecrackers([7.6, 0.3, -8.5], true, false, 'ferris');
+        flashBanner('🎡 Enjoy the ride under the moon & fireworks! ✨', 3600);
       } else if (zoneId === 'arch2027') {
         setLetterOpen(true);
       } else if (zoneId === 'deck') {
@@ -762,11 +857,20 @@ export default function App() {
       stopCinemaExperience();
       return;
     }
+    const wasSwing = swingActive;
+    const wasFerris = ferrisActive;
     setGalleryOpen(false);
     setSwingActive(false);
     setFerrisActive(false);
-    playersRef.current.forEach((p) => {
-      p.position[1] = 0;
+    playersRef.current.forEach((p, idx) => {
+      p.pitch = 0;
+      if (wasSwing) {
+        p.position = [SWING_ORIGIN[0] + (idx - 0.5) * 1.0, 0, SWING_ORIGIN[2] + 2.4];
+      } else if (wasFerris) {
+        p.position = [FERRIS_ORIGIN[0] - 2.5 + (idx - 0.5) * 1.0, 0, FERRIS_ORIGIN[2] + 3.2];
+      } else {
+        p.position[1] = 0;
+      }
       if (p.animation === 'sit' || p.animation === 'ferris') p.animation = 'idle';
     });
   }
@@ -800,22 +904,33 @@ export default function App() {
           cinemaPlaying={cinemaPlaying}
           swingOccupied={swingActive}
           danceActive={danceActive}
+          swingAngleRef={swingAngleRef}
           ferrisAngleRef={ferrisAngleRef}
           photoTextures={photoTextures}
         />
 
-        {players.map((p) => (
-          <ChibiAvatar
-            key={p.id}
-            position={p.position}
-            rotation={p.rotation}
-            gender={p.gender}
-            name={p.name}
-            animation={p.animation}
-            accentColor={p.color}
-            isSelf={p.id === activePlayerId}
-          />
-        ))}
+        {players.map((p, idx) => {
+          const riding = swingActive || ferrisActive;
+          const headTarget = cinemaActive
+            ? { yaw: idx === 0 ? 0.14 : idx === 1 ? -0.14 : 0, pitch: -0.22 }
+            : null;
+          return (
+            <ChibiAvatar
+              key={p.id}
+              position={p.position}
+              rotation={p.rotation}
+              pitch={p.pitch || 0}
+              gender={p.gender}
+              name={p.name}
+              animation={p.animation}
+              accentColor={p.color}
+              isSelf={p.id === activePlayerId}
+              headTarget={headTarget}
+              headYawRef={p.id === activePlayerId && !riding && !cinemaActive ? headYawRef : null}
+              snapImmediate={riding}
+            />
+          );
+        })}
 
         <Firecrackers events={fireEvents} skyMessage={CONFIG.skyMessage} />
 
@@ -826,7 +941,9 @@ export default function App() {
           joystickRef={joystickRef}
           keysRef={keysRef}
           cameraMode={cameraMode}
+          swingAngleRef={swingAngleRef}
           ferrisAngleRef={ferrisAngleRef}
+          headYawRef={headYawRef}
           onPositionTick={handlePositionTick}
           onActiveZoneChange={handleZoneChange}
           onNearbyPlayerChange={setNearbyPlayer}

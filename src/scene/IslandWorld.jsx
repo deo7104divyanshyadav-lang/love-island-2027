@@ -90,12 +90,14 @@ export default function IslandWorld({
   cinemaPlaying = false,
   swingOccupied = false,
   danceActive = false,
+  swingAngleRef,
   ferrisAngleRef,
   photoTextures,
 }) {
   const waterRef = useRef();
   const swingRef = useRef();
   const ferrisWheelRef = useRef();
+  const cabinRefs = useRef([]);
   const danceTilesRef = useRef([]);
 
   const waterBump = useMemo(() => createWaterBumpTexture(), []);
@@ -217,16 +219,25 @@ export default function IslandWorld({
     cinemaCanvas.draw(t, coupleLabel);
 
     if (swingRef.current) {
-      const amp = swingOccupied ? 0.34 : 0.06;
-      swingRef.current.rotation.x = Math.sin(t * 2.1) * amp;
+      const amp = swingOccupied ? 0.38 : 0.08;
+      const ang = Math.sin(t * 2.1) * amp;
+      swingRef.current.rotation.x = ang;
+      if (swingAngleRef) {
+        swingAngleRef.current = ang;
+      }
     }
 
     if (ferrisWheelRef.current) {
       const speed = 0.22;
       ferrisWheelRef.current.rotation.z += delta * speed;
+      const wRot = ferrisWheelRef.current.rotation.z;
       if (ferrisAngleRef) {
-        ferrisAngleRef.current = ferrisWheelRef.current.rotation.z;
+        ferrisAngleRef.current = wRot;
       }
+      // Keep ALL cabins upright as the Ferris Wheel spins!
+      cabinRefs.current.forEach((cab) => {
+        if (cab) cab.rotation.z = -wRot;
+      });
     }
 
     // Pulse dance tiles
@@ -667,25 +678,54 @@ export default function IslandWorld({
               toneMapped={false}
             />
           </mesh>
-          {/* Spokes & Cabins */}
+          {/* Spokes & Open Upright Scenic Cabins */}
           {Array.from({ length: 8 }).map((_, i) => {
             const ang = (i / 8) * Math.PI * 2;
             const cx = Math.cos(ang) * 4.2;
             const cy = Math.sin(ang) * 4.2;
+            const cabCol = i % 2 === 0 ? '#ff6fb5' : '#60a5fa';
+            const cabGlow = i % 2 === 0 ? '#ff4f9e' : '#38bdf8';
             return (
               <group key={i}>
                 <mesh rotation={[0, 0, ang]}>
                   <boxGeometry args={[8.4, 0.06, 0.06]} />
                   <meshStandardMaterial color="#cbd5e1" />
                 </mesh>
-                <mesh position={[cx, cy, -0.18]}>
-                  <boxGeometry args={[0.82, 0.72, 0.92]} />
-                  <meshStandardMaterial
-                    color={i % 2 === 0 ? '#ff6fb5' : '#60a5fa'}
-                    emissive={i % 2 === 0 ? '#ff4f9e' : '#38bdf8'}
-                    emissiveIntensity={0.85}
-                  />
-                </mesh>
+                {/* Upright counter-rotated open gondola so seated players are clearly visible! */}
+                <group
+                  ref={(el) => {
+                    cabinRefs.current[i] = el;
+                  }}
+                  position={[cx, cy, -0.18]}
+                >
+                  {/* Bench floor */}
+                  <mesh position={[0, -0.45, 0]}>
+                    <boxGeometry args={[1.38, 0.14, 1.15]} />
+                    <meshStandardMaterial color={cabCol} emissive={cabGlow} emissiveIntensity={0.65} />
+                  </mesh>
+                  {/* Low back & front safety rails */}
+                  <mesh position={[0, -0.12, -0.52]}>
+                    <boxGeometry args={[1.38, 0.56, 0.08]} />
+                    <meshStandardMaterial color={cabCol} emissive={cabGlow} emissiveIntensity={0.5} />
+                  </mesh>
+                  <mesh position={[0, -0.18, 0.52]}>
+                    <boxGeometry args={[1.38, 0.24, 0.06]} />
+                    <meshStandardMaterial color="#ffffff" transparent opacity={0.45} />
+                  </mesh>
+                  {/* Thin corner canopy posts */}
+                  <mesh position={[-0.64, 0.25, -0.48]}>
+                    <cylinderGeometry args={[0.03, 0.03, 1.35, 6]} />
+                    <meshStandardMaterial color="#e2e8f0" />
+                  </mesh>
+                  <mesh position={[0.64, 0.25, -0.48]}>
+                    <cylinderGeometry args={[0.03, 0.03, 1.35, 6]} />
+                    <meshStandardMaterial color="#e2e8f0" />
+                  </mesh>
+                  <mesh position={[0, 0.92, -0.1]}>
+                    <boxGeometry args={[1.42, 0.09, 1.15]} />
+                    <meshStandardMaterial color={cabCol} emissive={cabGlow} emissiveIntensity={0.85} />
+                  </mesh>
+                </group>
               </group>
             );
           })}
