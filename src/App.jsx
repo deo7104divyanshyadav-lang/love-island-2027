@@ -238,6 +238,13 @@ function SceneRig({
         targetPos.set(0, 6.5, -23.5);
         lookAtVec.set(0, 2.2, -6.0);
       } else {
+        // Safety self-heal: whenever in free-roam 'follow' mode, never leave a player frozen in sit/ferris/dance!
+        if (me.animation === 'sit' || me.animation === 'ferris' || me.animation === 'dance') {
+          me.animation = 'idle';
+        }
+        me.position[1] = 0;
+        me.pitch = 0;
+
         // Free movement via Virtual Joystick + WASD / Arrow keys
         let mx = joystickRef.current.x;
         let mz = joystickRef.current.y;
@@ -250,7 +257,7 @@ function SceneRig({
         const len = Math.hypot(mx, mz);
         const speed = 5.4;
 
-        if (len > 0.08 && me.animation !== 'sit' && me.animation !== 'ferris') {
+        if (len > 0.08) {
           mx /= Math.max(1, len);
           mz /= Math.max(1, len);
           const nextX = me.position[0] + mx * speed * dt;
@@ -687,8 +694,10 @@ export default function App() {
     const exitPos = cinemaLocalToWorld(0, 0, 4.3);
     playersRef.current.forEach((p, idx) => {
       p.position = [exitPos[0] + (idx - 0.5) * 0.9, 0, exitPos[2]];
+      p.pitch = 0;
       p.animation = 'idle';
     });
+    setPlayers([...playersRef.current]);
   }, [muted]);
 
   // Firecrackers now ONLY auto-burst inside the dedicated Firecrackers Zone ('deck')!
@@ -965,6 +974,8 @@ export default function App() {
       }
       if (p.animation === 'sit' || p.animation === 'ferris' || p.animation === 'dance') p.animation = 'idle';
     });
+    headPitchRef.current = 0;
+    setPlayers([...playersRef.current]);
   }
 
   return (
